@@ -59,7 +59,7 @@ def _corpus_embeddings() -> dict[str, list[float]]:
             embedding_types=["float"],
         )
         vecs = resp.embeddings.float_
-        for d, v in zip(missing, vecs):
+        for d, v in zip(missing, vecs, strict=False):
             cache[f"{key_prefix}:{d['id']}"] = v
         _save_cache(cache)
     return {d["id"]: cache[f"{key_prefix}:{d['id']}"] for d in ALL_DOCS}
