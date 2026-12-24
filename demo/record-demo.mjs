@@ -130,7 +130,7 @@ await sleep(3200);
 await cap("");
 await page.goto("https://github.com/aptsalt/beacon", { waitUntil: "domcontentloaded" });
 await sleep(1500);
-await cap("github.com/aptsalt/beacon  ·  beacon-ten-sigma.vercel.app  ·  zero runtime libraries, 65 KB gzipped");
+await cap("github.com/aptsalt/beacon  ·  beacon-ten-sigma.vercel.app  ·  zero runtime libraries, 74 KB gzipped");
 await sleep(4500);
 await cap("");
 await sleep(600);

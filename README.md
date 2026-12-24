@@ -3,9 +3,10 @@
 A working miniature of a secure enterprise AI workspace (an homage to
 [Cohere North](https://cohere.com/north)): an agent that plans, searches connected
 workplace sources, answers **grounded in citations you can verify**, proposes
-actions **you approve**, and collects **span-level feedback** good enough to train on.
+actions **you approve**, and collects **span-level feedback** structured for training and evaluation.
 
-**Zero runtime UI/markdown/streaming libraries. 65 KB gzipped.** Built for the
+**Zero runtime UI/markdown/streaming libraries (the only runtime dependencies are
+React and React DOM). About 74 KB of gzipped JavaScript, as reported by `vite build`.** Built for the
 constraint that defines this product category: frontends that ship into
 air-gapped, low-resource environments where you can't just `npm install` your way out.
 
@@ -16,27 +17,51 @@ air-gapped, low-resource environments where you can't just `npm install` your wa
 | Pillar | In Beacon |
 |---|---|
 | **Discover** | Plan → scoped tool calls → embed/rerank retrieval → grounded answer with inline citation spans. Hover a citation ⇄ its source highlights. |
-| **Automate** | The agent *proposes* side-effecting actions (draft an email); a human allows or denies — with an optional reason the agent learns from. |
-| **Improve** | Every reply decomposes into ratable segments (plan / tool calls / answer sentences / sources). Each 👍👌👎 is stored as a run-scoped JSONL training record. |
+| **Automate** | The agent *proposes* side-effecting actions (draft an email); a human allows or denies — with an optional reason (echoed back in the reply; not stored or fed to a model). |
+| **Improve** | Every reply decomposes into ratable segments (plan / tool calls / answer sentences / sources). Each 👍👌👎 is appended as a run-scoped JSONL record (on Vercel it goes to `/tmp`, so it is not durable). |
 
 ![Action approval](docs/img/action-approval.png)
 ![Span-level feedback](docs/img/span-feedback.png)
 
-## Run it (no API key needed)
+## Architecture
 
-```bash
-# backend — mock mode works fully offline
-cd backend
-python -m venv .venv && .venv/Scripts/pip install -r requirements.txt   # Windows
-.venv/Scripts/python -m uvicorn main:app --port 8000
-
-# frontend
-cd frontend
-npm install && npm run dev   # http://localhost:5173
+```
+frontend/  React 19 + Vite   POST /api/chat, reads the SSE stream by hand
+    |
+backend/   FastAPI           main.py    routes: health, connectors, chat, action, feedback
+                             agent.py   plan -> scoped retrieval -> cited answer -> action proposal
+                             rag.py     Cohere embed + cosine + rerank (keyword scoring without a key)
+                             connectors.py  in-memory mock wiki, tickets and calendar
+api/index.py                 Vercel entry point that serves the same FastAPI app
 ```
 
-Add a free Cohere trial key to `backend/.env` (see `.env.example`) to switch from
+## Run it (no API key needed)
+
+Needs Python 3.12 and Node 22.12+ (CI uses Node 26).
+
+```bash
+# backend: mock mode works fully offline
+cd backend
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn main:app --port 8000
+
+# frontend, in a second terminal
+cd frontend
+npm ci && npm run dev   # http://localhost:5173
+```
+
+Copy `backend/.env.example` to `backend/.env` and add a Cohere key to switch from
 mock to live Command + Embed + Rerank.
+
+## Checks
+
+```bash
+pip install -r backend/requirements-dev.txt
+ruff check backend api
+pytest backend/tests        # includes the live code path against a faked Cohere transport
+cd frontend && npm run lint && npm run build   # build also type-checks
+```
 
 ## The engineering story
 
@@ -61,8 +86,8 @@ live deployment with on-screen captions)
 
 ## Stack
 
-FastAPI + Cohere v2 SDK (Python) · React 19 + TypeScript strict (Vite) ·
-SSE streaming of 10 typed event kinds · deployable as a single Vercel project.
+FastAPI 0.168 + Cohere Python SDK 7 (`ClientV2`) · React 19.3 + TypeScript 6 + Vite 8 ·
+SSE streaming of 10 typed event kinds · deployed as a single Vercel project.
 
 ---
 

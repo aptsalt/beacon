@@ -89,7 +89,7 @@ look-at-reality, not trust-the-edit.
 **The AI is leverage; the judgment is the job.** Claude wrote most of the
 characters. The decisions that shaped the product — build primitives instead of
 importing libraries, treat citation spans as untrusted input, gate actions on
-humans, design feedback as training data, hold a 65 KB bundle budget — are
+humans, design feedback as training data, keep the bundle small — are
 engineering judgment. That division of labor is the point: an engineer who directs
 agentic tools well ships in an evening what used to take a week, **without
 lowering the bar for what counts as done.**
@@ -97,4 +97,4 @@ lowering the bar for what counts as done.**
 ---
 
 *Built by Deepak Singh Kandari. FastAPI + Cohere v2 SDK · React 19 + TypeScript
-(strict) · zero runtime UI/markdown/streaming libraries · 65.3 KB gzipped.*
+(strict) · zero runtime UI/markdown/streaming libraries · about 74 KB of gzipped JavaScript.*
