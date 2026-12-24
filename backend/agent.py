@@ -1,7 +1,7 @@
 """The agent: plan which connectors to consult → retrieve (tool calls) → ground the
 answer in the retrieved docs with citations. Streams typed events so the UI can show
 the agent 'thinking' transparently. Works with real Cohere or in mock mode."""
-from typing import Iterator
+from collections.abc import Iterator
 
 import config
 from connectors import CONNECTORS, Doc
@@ -64,6 +64,12 @@ def _plan(query: str) -> list[str]:
         return _heuristic_plan(query)
 
 
+def _doc_id(source) -> str | None:
+    """Document id behind a Cohere v2 citation source (`source.document` is a dict)."""
+    document = getattr(source, "document", None) or {}
+    return document.get("id") or getattr(source, "id", None)
+
+
 def _ground_stream(query: str, docs: list[Doc]) -> Iterator[dict]:
     """Generate the final answer grounded in `docs`, streaming tokens then citations."""
     if not docs:
@@ -114,11 +120,7 @@ def _ground_stream(query: str, docs: list[Doc]) -> Iterator[dict]:
                 cit = event.delta.message.citations
                 start, end = getattr(cit, "start", 0), getattr(cit, "end", 0)
                 sources = getattr(cit, "sources", []) or []
-                doc_ids = []
-                for s in sources:
-                    did = getattr(getattr(s, "document", None), "id", None) or s.get("id") if isinstance(s, dict) else None
-                    if did:
-                        doc_ids.append(did)
+                doc_ids = [d for d in (_doc_id(s) for s in sources) if d]
                 citations.append({"start": start, "end": end,
                                   "text": getattr(cit, "text", ""), "doc_ids": doc_ids})
     except Exception as e:
@@ -133,7 +135,7 @@ def _ground_stream(query: str, docs: list[Doc]) -> Iterator[dict]:
             for word in text.split(" "):
                 yield {"type": "token", "text": word + " "}
             for cit in (getattr(res.message, "citations", None) or []):
-                doc_ids = [getattr(getattr(s, "document", None), "id", None) for s in (getattr(cit, "sources", []) or [])]
+                doc_ids = [_doc_id(s) for s in (getattr(cit, "sources", []) or [])]
                 citations.append({"start": getattr(cit, "start", 0), "end": getattr(cit, "end", 0),
                                   "text": getattr(cit, "text", ""), "doc_ids": [d for d in doc_ids if d]})
         except Exception:
