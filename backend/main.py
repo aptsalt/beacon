@@ -79,11 +79,11 @@ def action(req: ActionDecision):
         return {"ok": True, "status": "executed",
                 "result": "Draft created in your Outbox. (Mock executor — nothing was sent. "
                           "In production this calls the connector's write API behind the same permission layer.)"}
-    note = f" Your reason was recorded for the agent: “{req.reason}”" if req.reason else ""
+    note = f" Reason given: “{req.reason}” (not stored)." if req.reason else ""
     return {"ok": True, "status": "declined", "result": f"Action cancelled — no side effects.{note}"}
 
 
-# ── Span-level feedback (the training-data flywheel) ─────────────────────────
+# ── Span-level feedback ──────────────────────────────────────────────────────
 class FeedbackItem(BaseModel):
     segment_id: str
     segment_type: str  # plan | tool_call | answer_sentence | source
@@ -114,4 +114,5 @@ def feedback(req: FeedbackPayload):
     os.makedirs(os.path.dirname(_FEEDBACK_PATH), exist_ok=True)
     with open(_FEEDBACK_PATH, "a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
-    return {"ok": True, "stored": len(req.items)}
+    # On Vercel the file lives in /tmp and disappears with the serverless instance.
+    return {"ok": True, "stored": len(req.items), "durable": not os.getenv("VERCEL")}
