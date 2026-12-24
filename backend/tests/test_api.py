@@ -38,17 +38,24 @@ def test_chat_streams_cited_answer_within_scope(mock_mode):
 def test_action_is_only_proposed_and_can_be_denied(mock_mode):
     out = events(client.post("/api/chat", json={"message": "Draft an email about vacation"}))
     action = next(e["action"] for e in out if e["type"] == "action_proposal")
-    res = client.post("/api/action", json={"action_id": action["id"], "decision": "deny"})
+    res = client.post("/api/action", json={"action_id": action["id"], "decision": "deny", "reason": "wrong team"})
     assert res.json()["status"] == "declined"
+    assert "wrong team" in res.json()["result"]
+    assert "not stored" in res.json()["result"]
 
 
 def test_span_feedback_is_appended(monkeypatch, tmp_path):
     path = tmp_path / "feedback.jsonl"
     monkeypatch.setattr(main, "_FEEDBACK_PATH", str(path))
+    monkeypatch.delenv("VERCEL", raising=False)
     item = {"segment_id": "ans-0", "segment_type": "answer_sentence", "text": "x", "rating": "good"}
     res = client.post("/api/feedback", json={"run_id": "r1", "query": "q", "items": [item]})
-    assert res.json() == {"ok": True, "stored": 1}
+    assert res.json() == {"ok": True, "stored": 1, "durable": True}
     assert json.loads(path.read_text())["items"] == [item]
+
+    monkeypatch.setenv("VERCEL", "1")
+    res = client.post("/api/feedback", json={"run_id": "r2", "query": "q", "items": [item]})
+    assert res.json()["durable"] is False
 
 
 def fake_cohere(request: httpx.Request) -> httpx.Response:

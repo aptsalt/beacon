@@ -23,7 +23,7 @@ export async function sendFeedback(payload: {
   mode?: string;
   items: { segment_id: string; segment_type: string; text: string; rating: Rating }[];
   comment?: string;
-}): Promise<{ ok: boolean; stored: number }> {
+}): Promise<{ ok: boolean; stored: number; durable: boolean }> {
   const r = await fetch(`${BASE}/api/feedback`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

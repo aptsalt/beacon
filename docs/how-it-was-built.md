@@ -39,12 +39,12 @@ economics is part of the interface.
 ### Agents propose; humans approve
 Side-effecting actions (draft an email) are never executed by the agent. It emits
 a typed `action_proposal` event; the UI renders an approval card; the human allows
-or denies — and a denial carries an optional *reason* that's recorded for the
-agent. Same principle in retrieval: connector toggles filter the plan **before**
+or denies — and a denial can carry a *reason*, which the demo echoes back but
+does not store or feed to a model. Same principle in retrieval: connector toggles filter the plan **before**
 documents are fetched, because unauthorized text must never enter the prompt —
 filtering output after the fact is too late.
 
-### Feedback designed as training data
+### Feedback designed for labelling
 A thumbs-up on a whole reply is almost useless for improving a model — it doesn't
 say *what* was good. Beacon decomposes every reply into ratable segments — the
 plan, each tool call, each answer sentence, each source — and each 👍/👌/👎 is
@@ -57,7 +57,8 @@ stored as a structured record keyed to the run:
 ```
 
 That's a labeling instrument, not a sentiment widget: signal attached to the exact
-step that earned it, at the granularity RLHF-style pipelines actually consume.
+step that earned it, at the granularity a training or eval pipeline would need. Nothing here trains on it, and the
+hosted demo does not keep it.
 
 ---
 
@@ -89,7 +90,7 @@ look-at-reality, not trust-the-edit.
 **The AI is leverage; the judgment is the job.** Claude wrote most of the
 characters. The decisions that shaped the product — build primitives instead of
 importing libraries, treat citation spans as untrusted input, gate actions on
-humans, design feedback as training data, keep the bundle small — are
+humans, design feedback as labelled data, keep the bundle small — are
 engineering judgment. That division of labor is the point: an engineer who directs
 agentic tools well ships in an evening what used to take a week, **without
 lowering the bar for what counts as done.**

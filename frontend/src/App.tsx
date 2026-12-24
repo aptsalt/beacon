@@ -309,7 +309,7 @@ function ActionCard({ msg, onPatch }: {
             <input
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Why? (optional — the agent learns from this)"
+              placeholder="Why? (optional — shown in the reply, not stored)"
               aria-label="Reason for denying"
               onKeyDown={(e) => { if (e.key === "Enter") decide("deny"); }}
             />
@@ -329,7 +329,7 @@ function ActionCard({ msg, onPatch }: {
   );
 }
 
-// ── Span-level feedback (the training-data flywheel) ─────────────────────────
+// ── Span-level feedback ──────────────────────────────────────────────────────
 const RATING_META: { key: Rating; icon: string; label: string }[] = [
   { key: "good", icon: "👍", label: "Good" },
   { key: "average", icon: "👌", label: "Average" },
@@ -359,6 +359,7 @@ function FeedbackPanel({ msg, mode }: { msg: ChatMessage; mode: string }) {
   const [ratings, setRatings] = useState<Record<string, Rating>>({});
   const [comment, setComment] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "done" | "error">("idle");
+  const [durable, setDurable] = useState(true);
   const segs = segmentsFor(msg);
   const rated = Object.keys(ratings).length;
 
@@ -378,7 +379,8 @@ function FeedbackPanel({ msg, mode }: { msg: ChatMessage; mode: string }) {
       const items = segs.filter((s) => ratings[s.id]).map((s) => ({
         segment_id: s.id, segment_type: s.type, text: s.text, rating: ratings[s.id],
       }));
-      await sendFeedback({ run_id: msg.runId, query: msg.query, mode, items, comment: comment.trim() || undefined });
+      const res = await sendFeedback({ run_id: msg.runId, query: msg.query, mode, items, comment: comment.trim() || undefined });
+      setDurable(res.durable);
       setState("done");
     } catch {
       setState("error");
@@ -388,15 +390,15 @@ function FeedbackPanel({ msg, mode }: { msg: ChatMessage; mode: string }) {
   if (state === "done") {
     return (
       <div className="fb" role="status">
-        <p className="fbdone">✓ {rated} span-level signal{rated === 1 ? "" : "s"} recorded. This is the structured
-        data that trains the agent — not a thumbs-up on a whole reply, but a label on the exact step that earned it.</p>
+        <p className="fbdone">✓ {rated} span-level signal{rated === 1 ? "" : "s"} recorded, each one a label on the
+        exact step that earned it.{durable ? "" : " This hosted demo keeps feedback in temporary storage only; it is not saved."}</p>
       </div>
     );
   }
 
   return (
     <div className="fb" aria-label="Rate parts of this answer">
-      <p className="fbhint">Rate the exact parts that were right or wrong — each rating becomes a training signal
+      <p className="fbhint">Rate the exact parts that were right or wrong — each rating is a label
       tied to that specific step of the run.</p>
       {segs.map((s, i) => {
         const header = s.type !== segs[i - 1]?.type ? <div key={`h-${s.id}`} className="fbgroup">{SEG_LABEL[s.type]}</div> : null;
