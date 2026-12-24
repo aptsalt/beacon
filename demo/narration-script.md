@@ -39,7 +39,7 @@ Timings below match the mp4. Speak naturally — drift is fine.
 
 **[0:53–0:62 · GitHub repo end card]**
 > "It's live at beacon-ten-sigma.vercel.app, the code's on GitHub — hand-built
-> SSE reader, citation renderer, markdown — zero runtime libraries, sixty-five
+> SSE reader, citation renderer, markdown — zero UI libraries, seventy-four
 > kilobytes gzipped. Built the way North has to be built: for environments where
 > you can't npm-install your way out. Thanks for watching."
 

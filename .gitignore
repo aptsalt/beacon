@@ -18,3 +18,7 @@ backend/data/feedback.jsonl
 *.log
 
 .vercel
+
+# tooling caches
+.pytest_cache/
+.ruff_cache/

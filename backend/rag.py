@@ -5,11 +5,10 @@ import os
 import re
 from functools import lru_cache
 
-import numpy as np
-
 import config
-from connectors import Doc, docs_for
+import numpy as np
 from cohere_client import get_client
+from connectors import Doc, docs_for
 
 _CACHE_PATH = os.path.join(os.path.dirname(__file__), ".embed_cache.json")
 
@@ -60,7 +59,7 @@ def _corpus_embeddings() -> dict[str, list[float]]:
             embedding_types=["float"],
         )
         vecs = resp.embeddings.float_
-        for d, v in zip(missing, vecs):
+        for d, v in zip(missing, vecs, strict=False):
             cache[f"{key_prefix}:{d['id']}"] = v
         _save_cache(cache)
     return {d["id"]: cache[f"{key_prefix}:{d['id']}"] for d in ALL_DOCS}

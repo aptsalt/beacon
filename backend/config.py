@@ -1,6 +1,7 @@
 """Central config. Reads the Cohere key + model names from .env.
 If no key is present, the app runs in MOCK mode so the UI is always demoable."""
 import os
+
 from dotenv import load_dotenv
 
 load_dotenv()

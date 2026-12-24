@@ -394,14 +394,12 @@ function FeedbackPanel({ msg, mode }: { msg: ChatMessage; mode: string }) {
     );
   }
 
-  let lastType: string | null = null;
   return (
     <div className="fb" aria-label="Rate parts of this answer">
       <p className="fbhint">Rate the exact parts that were right or wrong — each rating becomes a training signal
       tied to that specific step of the run.</p>
-      {segs.map((s) => {
-        const header = s.type !== lastType ? <div key={`h-${s.id}`} className="fbgroup">{SEG_LABEL[s.type]}</div> : null;
-        lastType = s.type;
+      {segs.map((s, i) => {
+        const header = s.type !== segs[i - 1]?.type ? <div key={`h-${s.id}`} className="fbgroup">{SEG_LABEL[s.type]}</div> : null;
         return (
           <div key={`w-${s.id}`}>
             {header}

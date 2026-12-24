@@ -2,16 +2,15 @@
 Health endpoint reports whether real Cohere is wired (key present) or mock mode."""
 import json
 import os
-from datetime import datetime, timezone
-
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from datetime import UTC, datetime
 
 import config
 from agent import run
 from connectors import CONNECTORS
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 
 app = FastAPI(title="Beacon — Grounded Agentic Workspace")
 app.add_middleware(
@@ -111,7 +110,7 @@ def feedback(req: FeedbackPayload):
     specific segment of a specific run (plan step, tool call, answer sentence, or
     source) — exactly the granularity needed to train/evaluate the agent, instead
     of a single thumbs-up on a whole reply."""
-    record = {"ts": datetime.now(timezone.utc).isoformat(), **req.model_dump()}
+    record = {"ts": datetime.now(UTC).isoformat(), **req.model_dump()}
     os.makedirs(os.path.dirname(_FEEDBACK_PATH), exist_ok=True)
     with open(_FEEDBACK_PATH, "a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
