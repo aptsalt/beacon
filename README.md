@@ -18,7 +18,7 @@ air-gapped, low-resource environments where you can't just `npm install` your wa
 |---|---|
 | **Discover** | Plan → scoped tool calls → embed/rerank retrieval → grounded answer with inline citation spans. Hover a citation ⇄ its source highlights. |
 | **Automate** | The agent *proposes* side-effecting actions (draft an email); a human allows or denies — with an optional reason (echoed back in the reply; not stored or fed to a model). |
-| **Improve** | Every reply decomposes into ratable segments (plan / tool calls / answer sentences / sources). Each 👍👌👎 is appended as a run-scoped JSONL record (on Vercel it goes to `/tmp`, so it is not durable). |
+| **Improve** | Every reply decomposes into ratable segments (plan / tool calls / answer sentences / sources). Each 👍👌👎 is appended as a run-scoped JSONL record (in the hosted demo this is temporary storage that is not kept; only a self-hosted run saves it). |
 
 ![Action approval](docs/img/action-approval.png)
 ![Span-level feedback](docs/img/span-feedback.png)
@@ -80,7 +80,8 @@ cd frontend && npm run lint && npm run build   # build also type-checks
 
 Deep dives: [How it was built](docs/how-it-was-built.md) ·
 [Build evidence receipt](build-evidence.md) ·
-[62-second demo video](demo/beacon-demo.mp4)
+[62-second demo video](demo/beacon-demo.mp4) (recorded before the React 19.3 upgrade, so its
+"65 KB" caption is out of date; the bundle is now about 74 KB gzipped)
 ([the demo records itself](demo/record-demo.mjs) — a Playwright script drives the
 live deployment with on-screen captions)
 
