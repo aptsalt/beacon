@@ -5,11 +5,10 @@ import os
 import re
 from functools import lru_cache
 
-import numpy as np
-
 import config
-from connectors import Doc, docs_for
+import numpy as np
 from cohere_client import get_client
+from connectors import Doc, docs_for
 
 _CACHE_PATH = os.path.join(os.path.dirname(__file__), ".embed_cache.json")
 
