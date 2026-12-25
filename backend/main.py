@@ -3,6 +3,7 @@ Health endpoint reports whether real Cohere is wired (key present) or mock mode.
 import json
 import os
 from datetime import UTC, datetime
+from typing import Annotated, Literal
 
 import config
 from agent import run
@@ -10,7 +11,7 @@ from connectors import CONNECTORS
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 app = FastAPI(title="Beacon — Grounded Agentic Workspace")
 app.add_middleware(
@@ -22,8 +23,10 @@ app.add_middleware(
 
 
 class ChatRequest(BaseModel):
-    message: str
-    connectors: list[str] | None = None  # scope the agent to these connectors (None = all)
+    # Capped: in live mode the message is sent to the metered Cohere API three times.
+    message: str = Field(max_length=2000)
+    # scope the agent to these connectors (None = all)
+    connectors: list[Annotated[str, Field(max_length=64)]] | None = Field(default=None, max_length=16)
 
 
 @app.get("/api/health")
@@ -66,9 +69,9 @@ def chat(req: ChatRequest):
 
 # ── Human-in-the-loop action approval ────────────────────────────────────────
 class ActionDecision(BaseModel):
-    action_id: str
-    decision: str  # "allow" | "deny"
-    reason: str | None = None
+    action_id: str = Field(max_length=100)
+    decision: Literal["allow", "deny"]
+    reason: str | None = Field(default=None, max_length=500)
 
 
 @app.post("/api/action")
@@ -85,18 +88,20 @@ def action(req: ActionDecision):
 
 # ── Span-level feedback ──────────────────────────────────────────────────────
 class FeedbackItem(BaseModel):
-    segment_id: str
-    segment_type: str  # plan | tool_call | answer_sentence | source
-    text: str
-    rating: str        # good | average | bad
+    segment_id: str = Field(max_length=100)
+    segment_type: Literal["plan", "tool_call", "answer_sentence", "source"]
+    text: str = Field(max_length=8000)
+    rating: Literal["good", "average", "bad"]
 
 
 class FeedbackPayload(BaseModel):
-    run_id: str
-    query: str
-    mode: str | None = None
-    items: list[FeedbackItem]
-    comment: str | None = None
+    # Every field is bounded: one request appends one line to the log, so an
+    # unbounded payload would let anyone fill the disk.
+    run_id: str = Field(max_length=100)
+    query: str = Field(max_length=2000)
+    mode: str | None = Field(default=None, max_length=32)
+    items: list[FeedbackItem] = Field(max_length=200)
+    comment: str | None = Field(default=None, max_length=2000)
 
 
 # Serverless filesystems are read-only outside /tmp — fall back there on Vercel.
