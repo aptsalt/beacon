@@ -76,9 +76,10 @@ cd frontend && npm ci && npm run lint && npm test && npm run build   # build als
   (markdown stripped, bold rendered). The hand-built renderer clamps every span,
   snaps to word boundaries, and drops overlaps — a citation must never slice a word
   ([`citations.ts`](frontend/src/citations.ts), [tests](frontend/tests/citations.test.ts)).
-- **No match, no answer.** In mock mode a question the sources do not cover gets "I couldn't
-  find anything about that", and every citation is a whole sentence copied from its source
-  ([tests](backend/tests/test_api.py)).
+- **No match, no answer.** In mock mode a question that shares no content word with any source
+  gets "I couldn't find anything about that", and every citation is a whole sentence copied from
+  its source ([tests](backend/tests/test_api.py)). The match is by keyword only: one shared word
+  ("year", "first") is enough to quote a document, so an off-topic question can still get one.
 - **Tokens outpace paint.** Streamed tokens are batched with `requestAnimationFrame`
   — one React commit per frame, not per token.
 - **Permission before retrieval.** Connector toggles filter the agent's plan

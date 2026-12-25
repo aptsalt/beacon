@@ -220,6 +220,7 @@ export default function App() {
           onKeyDown={(e) => { if (e.key === "Enter") send(input); }}
           placeholder="Ask your connected workspace…  ( / )"
           aria-label="Ask your connected workspace"
+          maxLength={2000}
           disabled={busy}
         />
         {busy ? (
@@ -311,6 +312,7 @@ function ActionCard({ msg, onPatch }: {
               onChange={(e) => setReason(e.target.value)}
               placeholder="Why? (optional — shown in the reply, not stored)"
               aria-label="Reason for denying"
+              maxLength={500}
               onKeyDown={(e) => { if (e.key === "Enter") decide("deny"); }}
             />
             <button className="ghost" disabled={waiting} onClick={() => decide("deny")}>Confirm deny</button>
@@ -428,6 +430,7 @@ function FeedbackPanel({ msg, mode }: { msg: ChatMessage; mode: string }) {
           onChange={(e) => setComment(e.target.value)}
           placeholder="Anything to point at exactly? (optional)"
           aria-label="Additional feedback comment"
+          maxLength={2000}
         />
         <button className="fbsubmit" disabled={!rated || state === "sending"} onClick={submit}>
           {state === "sending" ? "…" : `Send ${rated || ""} signal${rated === 1 ? "" : "s"}`}

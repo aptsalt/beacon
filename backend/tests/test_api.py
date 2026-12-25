@@ -138,3 +138,99 @@ def test_live_path_links_citations_to_documents(monkeypatch, tmp_path):
     source_id = by_type["answer_start"]["sources"][0]["id"]
     assert by_type["plan"]["connectors"] == ["wiki"]
     assert by_type["citations"]["items"][0]["doc_ids"] == [source_id]
+
+
+@pytest.mark.parametrize(("question", "proposes"), [
+    ("Is there a handbook?", False),            # "book" inside another word
+    ("When is the standup scheduled?", False),  # "schedule" inside another word
+    ("Book a room for the offsite", True),
+    ("Draft an email about vacation", True),
+])
+def test_action_cues_match_whole_words_only(mock_mode, question, proposes):
+    out = events(client.post("/api/chat", json={"message": question}))
+    assert bool([e for e in out if e["type"] == "action_proposal"]) is proposes
+
+
+def test_action_decision_must_be_allow_or_deny():
+    assert client.post("/api/action", json={"action_id": "a", "decision": "banana"}).status_code == 422
+    assert client.post("/api/action", json={"action_id": "a", "decision": "deny", "reason": "x" * 501}).status_code == 422
+
+
+def test_oversized_chat_message_is_rejected(mock_mode):
+    assert client.post("/api/chat", json={"message": "x" * 2001}).status_code == 422
+    assert client.post("/api/chat", json={"message": "x" * 2000}).status_code == 200
+
+
+@pytest.mark.parametrize("change", [
+    {"rating": "banana"},
+    {"segment_type": "whatever"},
+    {"text": "x" * 8001},
+])
+def test_feedback_rejects_unknown_labels_and_oversized_text(monkeypatch, tmp_path, change):
+    path = tmp_path / "feedback.jsonl"
+    monkeypatch.setattr(main, "_FEEDBACK_PATH", str(path))
+    item = {"segment_id": "ans-0", "segment_type": "answer_sentence", "text": "x", "rating": "good", **change}
+    res = client.post("/api/feedback", json={"run_id": "r1", "query": "q", "items": [item]})
+    assert res.status_code == 422
+    assert not path.exists()  # nothing was written
+
+
+def test_feedback_rejects_too_many_items(monkeypatch, tmp_path):
+    path = tmp_path / "feedback.jsonl"
+    monkeypatch.setattr(main, "_FEEDBACK_PATH", str(path))
+    item = {"segment_id": "ans-0", "segment_type": "answer_sentence", "text": "x", "rating": "good"}
+    res = client.post("/api/feedback", json={"run_id": "r1", "query": "q", "items": [item] * 201})
+    assert res.status_code == 422
+    assert not path.exists()
+
+
+class _Obj:
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
+
+class _BrokenStreamClient:
+    """Streams part of an answer, then the connection drops."""
+
+    def __init__(self, deltas):
+        self.deltas = deltas
+        self.chat_calls = 0
+
+    def chat_stream(self, **_):
+        for text in self.deltas:
+            yield _Obj(type="content-delta", delta=_Obj(message=_Obj(content=_Obj(text=text))))
+        raise ConnectionError("dropped")
+
+    def chat(self, **_):
+        self.chat_calls += 1
+        cit = _Obj(start=0, end=4, text="Full", sources=[_Obj(document={"id": "wiki-pto"})])
+        return _Obj(message=_Obj(content=[_Obj(text="Full answer.")], citations=[cit]))
+
+
+DOC = {"id": "wiki-pto", "connector": "wiki", "title": "T", "url": "u", "text": "Body."}
+
+
+def test_stream_that_drops_midway_does_not_repeat_the_answer(monkeypatch):
+    import agent
+    co = _BrokenStreamClient(["Partial answer"])
+    monkeypatch.setattr(config, "HAS_KEY", True)
+    monkeypatch.setattr(cohere_client, "get_client", lambda: co)
+    out = list(agent._ground_stream("q", [DOC]))
+    text = "".join(e["text"] for e in out if e["type"] == "token")
+    assert co.chat_calls == 0  # no second answer appended after the partial one
+    assert text.startswith("Partial answer")
+    assert "Full answer." not in text
+    assert "interrupted" in text
+
+
+def test_stream_that_fails_before_any_text_falls_back_once(monkeypatch):
+    import agent
+    co = _BrokenStreamClient([])
+    monkeypatch.setattr(config, "HAS_KEY", True)
+    monkeypatch.setattr(cohere_client, "get_client", lambda: co)
+    out = list(agent._ground_stream("q", [DOC]))
+    text = "".join(e["text"] for e in out if e["type"] == "token")
+    assert co.chat_calls == 1
+    assert text.strip() == "Full answer."
+    assert [e["items"] for e in out if e["type"] == "citations"] == [
+        [{"start": 0, "end": 4, "text": "Full", "doc_ids": ["wiki-pto"]}]]

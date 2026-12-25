@@ -128,7 +128,16 @@ def _ground_stream(query: str, docs: list[Doc]) -> Iterator[dict]:
                 citations.append({"start": start, "end": end,
                                   "text": getattr(cit, "text", ""), "doc_ids": doc_ids})
     except Exception as e:
-        # Robust fallback: non-streaming grounded call
+        if full:
+            # Part of the answer is already on screen. Re-asking would append a second
+            # answer after it and leave citation offsets pointing at the wrong text,
+            # so stop here and keep the citations that belong to what was streamed.
+            yield {"type": "token", "text": "\n\n(stream interrupted before the answer finished)"}
+            if citations:
+                yield {"type": "citations", "items": citations}
+            return
+        # Nothing streamed yet: fall back to a non-streaming grounded call
+        citations = []
         try:
             res = co.chat(
                 model=config.CHAT_MODEL,
@@ -151,14 +160,15 @@ def _ground_stream(query: str, docs: list[Doc]) -> Iterator[dict]:
 
 
 ACTION_CUES = ("draft", "email", "compose", "write to", "send", "schedule", "book")
+# Whole words only: "handbook" and "scheduled" are not requests to act.
+_ACTION_RE = re.compile(r"\b(?:" + "|".join(re.escape(c) for c in ACTION_CUES) + r")\b")
 
 
 def _maybe_action(query: str, docs: list[Doc]) -> dict | None:
     """Propose a side-effecting action when the query asks for one. The agent never
     executes it — it emits a proposal and the human allows or denies it (the same
     human-in-the-loop approval pattern North's Agent Studio uses)."""
-    q = query.lower()
-    if not any(w in q for w in ACTION_CUES):
+    if not _ACTION_RE.search(query.lower()):
         return None
     lead = docs[0] if docs else None
     context = f"Grounded on: {lead['title']}.\n" if lead else ""
