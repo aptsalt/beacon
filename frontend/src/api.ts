@@ -1,3 +1,4 @@
+import { readEvents } from "./sse";
 import type { BeaconEvent, Rating } from "./types";
 
 // Same-origin by default in production (frontend + API behind one host);
@@ -42,7 +43,7 @@ export async function getHealth(): Promise<{ mode: string; chat_model: string | 
 
 /**
  * Stream a chat turn. Parses the SSE response by hand (no EventSource — we need POST)
- * and dispatches each typed event. This is one of the deliberately hand-built
+ * and dispatches each typed event (see sse.ts). This is one of the deliberately hand-built
  * primitives: a minimal, dependency-free SSE reader over fetch + ReadableStream.
  */
 export async function streamChat(
@@ -59,29 +60,5 @@ export async function streamChat(
   });
   if (!res.ok) throw new Error(`Request failed (HTTP ${res.status})`);
   if (!res.body) throw new Error("No response stream");
-
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-
-    // SSE frames are separated by a blank line; each "data:" line carries one JSON event.
-    let sep: number;
-    while ((sep = buffer.indexOf("\n\n")) !== -1) {
-      const frame = buffer.slice(0, sep);
-      buffer = buffer.slice(sep + 2);
-      for (const line of frame.split("\n")) {
-        if (line.startsWith("data:")) {
-          const json = line.slice(5).trim();
-          if (json) {
-            try { onEvent(JSON.parse(json) as BeaconEvent); } catch { /* ignore partial */ }
-          }
-        }
-      }
-    }
-  }
+  await readEvents(res.body, onEvent);
 }
