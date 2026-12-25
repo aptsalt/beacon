@@ -34,8 +34,8 @@ Timings below match the mp4. Speak naturally — drift is fine.
 > training a model. So Beacon decomposes every answer into ratable parts: the
 > plan, each tool call, every sentence, every source. Good, average, or bad —
 > each click becomes a run-scoped training record tied to the exact step that
-> earned it. That's feedback at the granularity an RLHF pipeline can actually
-> consume."
+> earned it. That's feedback at the granularity a training or eval pipeline
+> would need."
 
 **[0:53–0:62 · GitHub repo end card]**
 > "It's live at beacon-ten-sigma.vercel.app, the code's on GitHub — hand-built

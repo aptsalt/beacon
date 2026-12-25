@@ -10,11 +10,13 @@ engineering inside the product, and the AI-augmented workflow that built it.
 ## Part 1 — The LLM engineering inside the product
 
 ### Grounded generation, not chat
-The agent never answers from parametric memory. Every run is
+Answers are meant to come from retrieved documents, not the model's memory. A live run is
 **plan → scoped tool calls → embed/cosine retrieve → rerank → grounded generation**,
-and the model is constrained to the retrieved documents. Retrieval is two-stage on
+and the model is given those documents and told to use only them (a prompt instruction,
+not a hard guarantee). Retrieval is two-stage on
 purpose: embeddings buy recall cheaply, the reranker buys precision where it
-matters. In mock mode the same pipeline runs on keyword scoring, so the
+matters. In mock mode the same pipeline runs on keyword scoring and quotes the
+best-matching document instead of calling a model, so the
 architecture is testable with zero API keys — the model is a swappable component,
 not the system.
 
@@ -25,15 +27,15 @@ markdown stripped, bold rendered, whitespace collapsed. That drift is a real
 production bug class (a citation that highlights the wrong sentence destroys the
 trust it exists to build). Beacon's renderer treats incoming spans as untrusted:
 clamp to the text, snap outward to word boundaries so a citation can never slice a
-word, drop overlaps instead of double-rendering. The fix lives in ~15 lines of a
-hand-built renderer — because the failure was understood, not patched around.
+word, drop overlaps instead of double-rendering. The fix is one small function
+(`cleanSpans`) behind the hand-built renderer — because the failure was understood, not patched around.
 
 ### Tokens are a UX budget
 Streaming LLM tokens arrive faster than a browser should paint. Beacon batches
 token flushes with `requestAnimationFrame` — one React commit per frame, not per
 token. And because in agentic systems every token is either latency (self-hosted)
 or money (metered), each run renders its own bill: per-stage latency plus
-estimated token spend (`247 in / 90 out · ~$0.0015`). If you build on LLMs, token
+estimated token spend. If you build on LLMs, token
 economics is part of the interface.
 
 ### Agents propose; humans approve
@@ -91,9 +93,8 @@ look-at-reality, not trust-the-edit.
 characters. The decisions that shaped the product — build primitives instead of
 importing libraries, treat citation spans as untrusted input, gate actions on
 humans, design feedback as labelled data, keep the bundle small — are
-engineering judgment. That division of labor is the point: an engineer who directs
-agentic tools well ships in an evening what used to take a week, **without
-lowering the bar for what counts as done.**
+engineering judgment. That division of labor is the point: directing agentic tools well
+means moving fast **without lowering the bar for what counts as done.**
 
 ---
 

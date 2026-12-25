@@ -9,8 +9,13 @@ actions **you approve**, and collects **span-level feedback** structured for tra
 React and React DOM). About 74 KB of gzipped JavaScript, as reported by `vite build`.** Built for the
 constraint that defines this product category: frontends that ship into
 air-gapped, low-resource environments where you can't just `npm install` your way out.
+(That constraint shapes the frontend. Live mode still calls Cohere's hosted API, and
+the connected sources are in-memory sample data.)
 
-![Beacon home](docs/img/home.png)
+**[Live demo](https://beacon-ten-sigma.vercel.app)** (runs in mock mode: keyword retrieval,
+answers that quote the best-matching document word for word, no model call).
+
+![An answer with every sentence cited, and the hovered citation highlighting its source](docs/img/answer.png)
 
 ## What it does
 
@@ -20,8 +25,9 @@ air-gapped, low-resource environments where you can't just `npm install` your wa
 | **Automate** | The agent *proposes* side-effecting actions (draft an email); a human allows or denies — with an optional reason (echoed back in the reply; not stored or fed to a model). |
 | **Improve** | Every reply decomposes into ratable segments (plan / tool calls / answer sentences / sources). Each 👍👌👎 is appended as a run-scoped JSONL record (in the hosted demo this is temporary storage that is not kept; only a self-hosted run saves it). |
 
-![Action approval](docs/img/action-approval.png)
-![Span-level feedback](docs/img/span-feedback.png)
+![Home screen with suggested questions and source toggles](docs/img/home.png)
+![An email draft waiting for the user to allow or deny it](docs/img/action-approval.png)
+![Rating separate parts of one answer](docs/img/span-feedback.png)
 
 ## Architecture
 
@@ -37,12 +43,12 @@ api/index.py                 Vercel entry point that serves the same FastAPI app
 
 ## Run it (no API key needed)
 
-Needs Python 3.12 and Node 22.12+ (CI uses Node 26).
+Needs Python 3.12 and Node 22.18+ (CI uses Node 26).
 
 ```bash
 # backend: mock mode works fully offline
 cd backend
-python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+python3 -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 uvicorn main:app --port 8000
 
@@ -52,7 +58,8 @@ npm ci && npm run dev   # http://localhost:5173
 ```
 
 Copy `backend/.env.example` to `backend/.env` and add a Cohere key to switch from
-mock to live Command + Embed + Rerank.
+mock to live Command + Embed + Rerank. The live path is tested in CI against a faked Cohere
+transport, not against the real API.
 
 ## Checks
 
@@ -60,28 +67,33 @@ mock to live Command + Embed + Rerank.
 pip install -r backend/requirements-dev.txt
 ruff check backend api
 pytest backend/tests        # includes the live code path against a faked Cohere transport
-cd frontend && npm run lint && npm run build   # build also type-checks
+cd frontend && npm ci && npm run lint && npm test && npm run build   # build also type-checks
 ```
 
 ## The engineering story
 
 - **Citation spans are untrusted input.** Model offsets drift from rendered text
   (markdown stripped, bold rendered). The hand-built renderer clamps every span,
-  snaps to word boundaries, and drops overlaps — a citation must never slice a word.
+  snaps to word boundaries, and drops overlaps — a citation must never slice a word
+  ([`citations.ts`](frontend/src/citations.ts), [tests](frontend/tests/citations.test.ts)).
+- **No match, no answer.** In mock mode a question the sources do not cover gets "I couldn't
+  find anything about that", and every citation is a whole sentence copied from its source
+  ([tests](backend/tests/test_api.py)).
 - **Tokens outpace paint.** Streamed tokens are batched with `requestAnimationFrame`
   — one React commit per frame, not per token.
 - **Permission before retrieval.** Connector toggles filter the agent's plan
-  *before* documents are fetched — unauthorized text never enters the prompt.
+  *before* documents are fetched — excluded sources never enter the prompt, and an
+  empty or unknown scope retrieves nothing.
 - **Cost is part of the interface.** Every run renders its own latency trace and
-  estimated token spend.
+  estimated token spend (about 4 characters per token at Command A list rates; in mock mode
+  it is what the run would have cost).
 - **Hand-built primitives:** SSE reader over `fetch`, citation renderer,
   mini-markdown, all dependency-free — because in this product category, sometimes
   you can't use the popular library.
 
 Deep dives: [How it was built](docs/how-it-was-built.md) ·
-[Build evidence receipt](build-evidence.md) ·
 [62-second demo video](demo/beacon-demo.mp4) (recorded before the React 19.3 upgrade, so its
-"65 KB" caption is out of date; the bundle is now about 74 KB gzipped)
+"65 KB" caption and answer wording are out of date; the bundle is now about 74 KB gzipped)
 ([the demo records itself](demo/record-demo.mjs) — a Playwright script drives the
 live deployment with on-screen captions)
 
