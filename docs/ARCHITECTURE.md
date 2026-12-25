@@ -1,6 +1,6 @@
 # Beacon architecture
 
-A two-minute read. Checked against the code at commit `6e13157`.
+A two-minute read. Checked against the code at commit `6e13157`, updated for pull request #6.
 
 ## What it does
 
@@ -19,11 +19,11 @@ flowchart TD
     UI["frontend/src/App.tsx<br/>question + enabled source toggles"] -->|"POST /api/chat"| API["backend/main.py<br/>wraps agent.run() as an SSE stream"]
     API --> PLAN["agent.py _plan()<br/>Cohere tool selection, or keyword cues without a key"]
     PLAN --> SCOPE["agent.py run()<br/>plan filtered to the allowed connectors"]
-    SCOPE --> RET["rag.py retrieve(), once per connector<br/>live: embed, cosine top 8, rerank top 4<br/>mock: keyword overlap, zero-score docs dropped"]
+    SCOPE --> RET["rag.py retrieve(), once per connector<br/>nothing found: try the other allowed ones<br/>live: embed, cosine top 8, rerank top 4<br/>mock: keyword overlap, zero-score docs dropped"]
     RET --> DOCS[("connectors.py<br/>9 in-memory sample docs")]
     RET --> GROUND["agent.py _ground_stream()<br/>live: Cohere chat with documents, tokens then citations<br/>mock: quotes the best document sentence by sentence"]
     GROUND --> ACT["agent.py _maybe_action()<br/>proposal only, when the question has an action cue"]
-    ACT -->|"typed SSE events, sent as each step runs:<br/>status, plan, tool_call, tool_result, answer_start,<br/>token, citations, action_proposal, error, done"| READ["frontend/src/api.ts streamChat()<br/>hand-written SSE reader over fetch"]
+    ACT -->|"typed SSE events, sent as each step runs:<br/>status, plan, tool_call, tool_result, answer_start,<br/>token, citations, action_proposal, error, done"| READ["frontend/src/sse.ts readEvents()<br/>hand-written SSE reader over fetch"]
     READ --> SPANS["frontend/src/citations.ts cleanSpans()<br/>clamp, snap to word edges, drop overlaps"]
     SPANS --> UI
     UI -.->|"POST /api/action"| DECIDE["main.py action()<br/>allow or deny; mock executor"]
@@ -46,7 +46,8 @@ own origin.
   (SSE), `/api/action`, `/api/feedback`.
 - `backend/connectors.py` owns the data: three connectors holding 9 hard-coded sample
   documents.
-- `frontend/src/api.ts` owns the wire: the SSE reader and the three JSON calls.
+- `frontend/src/api.ts` owns the wire: the chat request and the three JSON calls;
+  `frontend/src/sse.ts` reads the event stream.
 - `frontend/src/citations.ts` owns span cleaning before citations are rendered;
   `frontend/src/App.tsx` owns everything on screen (chat, trace, sources, action card,
   feedback panel).
@@ -58,8 +59,8 @@ own origin.
   keyword matching and verbatim quotes, not model output, and the live path is tested only
   against a faked Cohere transport.
 - **SSE over a POST, parsed by hand.** `EventSource` cannot send a POST body, so
-  `streamChat` reads `fetch`'s `ReadableStream` and splits frames itself. Cost: no automatic
-  reconnect and no resume; a dropped connection ends the answer.
+  `readEvents` reads `fetch`'s `ReadableStream` and splits frames itself. Cost: no automatic
+  reconnect and no resume; a dropped connection ends the answer, which is then marked as incomplete.
 - **Scope is applied before retrieval.** The connector toggles filter the plan before any
   document is fetched, and an empty or unknown scope retrieves nothing. Cost: this is a
   filter on a client-supplied list, not access control. There are no users or permissions
@@ -97,6 +98,6 @@ own origin.
   not usage reported by the API.
 - Answer quality, retrieval quality and citation accuracy on the live Cohere path are not
   measured; there is no evaluation set. Tests cover the mock path, a faked live path and
-  the span cleaner; the SSE reader and the React UI have no automated tests.
+  the span cleaner and the SSE reader; the React UI has no automated tests.
 - Latency is shown per run in the UI from client timers; there is no recorded benchmark
   and no load test.
