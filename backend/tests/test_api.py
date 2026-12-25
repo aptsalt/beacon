@@ -35,6 +35,46 @@ def test_chat_streams_cited_answer_within_scope(mock_mode):
     assert out[-1]["type"] == "done"
 
 
+@pytest.mark.parametrize("scope", [[], ["nope"]])
+def test_empty_or_unknown_scope_retrieves_nothing(mock_mode, scope):
+    out = events(client.post("/api/chat", json={"message": "vacation policy", "connectors": scope}))
+    by_type = {e["type"]: e for e in out}
+    assert by_type["plan"]["connectors"] == []
+    assert not [e for e in out if e["type"] == "tool_call"]
+    assert by_type["answer_start"]["sources"] == []
+    assert "citations" not in by_type
+
+
+SUGGESTIONS = {  # the four prompts on the home screen -> the document that answers them
+    "How many vacation days do I get, and how does rollover work?": "wiki-pto",
+    "A customer says citations point to the wrong sentence — is that a known issue?": "tic-4821",
+    "Why can't we just use any open-source UI library here?": "wiki-onboard",
+    "Draft an email to HR asking about my vacation rollover": "wiki-pto",
+}
+
+
+@pytest.mark.parametrize(("question", "doc_id"), SUGGESTIONS.items())
+def test_mock_citations_are_verbatim_sentences_of_the_right_document(mock_mode, question, doc_id):
+    out = events(client.post("/api/chat", json={"message": question}))
+    answer = "".join(e["text"] for e in out if e["type"] == "token")
+    source_text = {s["id"]: s["text"] for e in out if e["type"] == "answer_start" for s in e["sources"]}
+    cited = next(e["items"] for e in out if e["type"] == "citations")
+    assert cited
+    for c in cited:
+        span = answer[c["start"]:c["end"]]
+        assert c["doc_ids"] == [doc_id]
+        assert span == c["text"]
+    assert " ".join(c["text"] for c in cited) == source_text[doc_id]  # nothing cut or reworded
+
+
+def test_question_outside_the_sources_is_not_answered(mock_mode):
+    out = events(client.post("/api/chat", json={"message": "What is the capital of France?"}))
+    answer = "".join(e["text"] for e in out if e["type"] == "token")
+    assert "couldn't find anything" in answer
+    assert next(e for e in out if e["type"] == "answer_start")["sources"] == []
+    assert not [e for e in out if e["type"] == "citations"]
+
+
 def test_action_is_only_proposed_and_can_be_denied(mock_mode):
     out = events(client.post("/api/chat", json={"message": "Draft an email about vacation"}))
     action = next(e["action"] for e in out if e["type"] == "action_proposal")

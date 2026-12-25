@@ -1,11 +1,12 @@
 """The agent: plan which connectors to consult → retrieve (tool calls) → ground the
 answer in the retrieved docs with citations. Streams typed events so the UI can show
 the agent 'thinking' transparently. Works with real Cohere or in mock mode."""
+import re
 from collections.abc import Iterator
 
 import config
 from connectors import CONNECTORS, Doc
-from rag import retrieve
+from rag import keyword_score, retrieve
 
 # Tool surface the agent can use — one retrieval tool per connector.
 TOOLS = [
@@ -70,6 +71,21 @@ def _doc_id(source) -> str | None:
     return document.get("id") or getattr(source, "id", None)
 
 
+def _mock_answer(query: str, docs: list[Doc]) -> tuple[str, list[dict]]:
+    """Without a model: quote the best-matching document, one citation per quoted sentence."""
+    lead = max(docs, key=lambda d: keyword_score(query, d["title"] + " " + d["text"]))
+    answer = f"From **{lead['title']}**:"
+    citations = []
+    for sentence in re.split(r"(?<=[.!?])\s+", lead["text"]):
+        start = len(answer) + 1
+        answer += f" {sentence}"
+        citations.append({"start": start, "end": len(answer), "text": sentence, "doc_ids": [lead["id"]]})
+    related = [f"**{d['title']}**" for d in docs if d is not lead][:2]
+    if related:
+        answer += f" Also retrieved: {', '.join(related)}."
+    return answer, citations
+
+
 def _ground_stream(query: str, docs: list[Doc]) -> Iterator[dict]:
     """Generate the final answer grounded in `docs`, streaming tokens then citations."""
     if not docs:
@@ -77,22 +93,10 @@ def _ground_stream(query: str, docs: list[Doc]) -> Iterator[dict]:
         return
 
     if not config.HAS_KEY:
-        # Deterministic mock answer that still cites real retrieved docs.
-        lead = docs[0]
-        answer = (f"Based on **{lead['title']}**, here's what the connected sources say. "
-                  f"{lead['text'][:240].rstrip('.')}. ")
-        if len(docs) > 1:
-            answer += f"This is corroborated by **{docs[1]['title']}**."
+        answer, cited = _mock_answer(query, docs)
         for word in answer.split(" "):
             yield {"type": "token", "text": word + " "}
-        # Cite the full first sentence — snapped to a sentence boundary, never a
-        # hard character cut (the exact bug class described in TIC-4821).
-        first_period = answer.find(". ")
-        end = first_period + 1 if first_period != -1 else len(answer)
-        yield {"type": "citations", "items": [{
-            "start": 0, "end": end,
-            "text": answer[:end], "doc_ids": [lead["id"]],
-        }]}
+        yield {"type": "citations", "items": cited}
         return
 
     from cohere_client import get_client
@@ -178,9 +182,9 @@ def run(query: str, allowed: list[str] | None = None) -> Iterator[dict]:
     the UI). The plan is filtered to that set — mirroring TIC-5110's requirement that
     unauthorized sources are excluded BEFORE retrieval, never after."""
     yield {"type": "status", "text": "Planning which sources to consult…"}
-    scope = [c for c in (allowed or []) if c in CONNECTORS] or None
     connectors = _plan(query)
-    if scope is not None:
+    if allowed is not None:  # None = no restriction; an empty or unknown scope means no sources
+        scope = [c for c in dict.fromkeys(allowed) if c in CONNECTORS]
         connectors = [c for c in connectors if c in scope] or scope
     yield {"type": "plan", "connectors": connectors,
            "labels": [CONNECTORS[c]["label"] for c in connectors]}
