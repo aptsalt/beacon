@@ -112,7 +112,7 @@ const pick = async (i, kind) => {
 };
 await pick(0, "good");   // plan
 await pick(2, "good");   // first answer sentence
-await pick(4, "bad");    // off-topic sentence
+await pick(3, "bad");    // off-topic sentence
 await cap("Each rating becomes a run-scoped training record — signal tied to the exact step that earned it.");
 const comment = page.locator(".fbfoot input");
 await comment.scrollIntoViewIfNeeded();

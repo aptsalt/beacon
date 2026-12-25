@@ -1,5 +1,5 @@
 """Retrieval layer: embed → cosine retrieve → rerank. Falls back to keyword
-scoring when no Cohere key is present, so the agent always returns grounded sources."""
+scoring when no Cohere key is present, and returns nothing when nothing matches."""
 import json
 import os
 import re
@@ -13,14 +13,23 @@ from connectors import Doc, docs_for
 _CACHE_PATH = os.path.join(os.path.dirname(__file__), ".embed_cache.json")
 
 
-def _keyword_score(query: str, text: str) -> float:
-    q = set(re.findall(r"[a-z0-9]+", query.lower()))
-    t = re.findall(r"[a-z0-9]+", text.lower())
-    if not q or not t:
-        return 0.0
-    tset = set(t)
-    overlap = len(q & tset)
-    return overlap / len(q)
+_STOPWORDS = frozenset(
+    "a about an and any are as at be by can could do does for from get has have here how i if in is it its "
+    "just me my not of on or our should so tell that the their there this to us was we what when where "
+    "which who why will with would you your".split()
+)
+
+
+def _terms(text: str) -> set[str]:
+    """Lowercased content words, with a trailing plural "s" ignored."""
+    words = re.findall(r"[a-z0-9]+", text.lower())
+    return {w.rstrip("s") for w in words if len(w) > 1 and w not in _STOPWORDS}
+
+
+def keyword_score(query: str, text: str) -> float:
+    """Share of the query's content words found in `text`."""
+    q = _terms(query)
+    return len(q & _terms(text)) / len(q) if q else 0.0
 
 
 # ── Embedding cache (so we don't re-embed the corpus every request) ──────────
@@ -72,8 +81,9 @@ def retrieve(query: str, connector: str | None = None) -> list[Doc]:
         return []
 
     if not config.HAS_KEY:
-        ranked = sorted(pool, key=lambda d: _keyword_score(query, d["title"] + " " + d["text"]), reverse=True)
-        return [d for d in ranked if _keyword_score(query, d["title"] + " " + d["text"]) > 0][: config.RERANK_K] or ranked[:2]
+        scored = [(keyword_score(query, d["title"] + " " + d["text"]), d) for d in pool]
+        matches = sorted((sd for sd in scored if sd[0] > 0), key=lambda sd: sd[0], reverse=True)
+        return [d for _, d in matches[: config.RERANK_K]]  # nothing matched: say so, don't guess
 
     co = get_client()
     # 1) semantic retrieve via embeddings

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { decideAction, getHealth, sendFeedback, streamChat } from "./api";
 import type { ChatMessage, SourceDoc, Citation, Rating, FeedbackSegment } from "./types";
+import { cleanSpans } from "./citations";
 import "./index.css";
 
 const CONNECTOR_META: Record<string, { label: string; dot: string }> = {
@@ -116,12 +117,12 @@ export default function App() {
           return;
         }
         flushNow(); // citations/done index into the text — make sure it's all applied first
-        if (e.type === "status") patch((a) => ({ ...a, trace: [...a.trace, { kind: "status", text: e.text, at: since() }] }));
+        const at = since(); // read now: state updaters run later, which would skew the trace
+        if (e.type === "status") patch((a) => ({ ...a, trace: [...a.trace, { kind: "status", text: e.text, at }] }));
         else if (e.type === "plan") {
-          const at = since();
           patch((a) => ({ ...a, perf: { ...a.perf, plan: at }, trace: [...a.trace, { kind: "plan", labels: e.labels, at }] }));
         }
-        else if (e.type === "tool_call") patch((a) => ({ ...a, trace: [...a.trace, { kind: "tool", label: e.label, query: e.query, at: since() }] }));
+        else if (e.type === "tool_call") patch((a) => ({ ...a, trace: [...a.trace, { kind: "tool", label: e.label, query: e.query, at }] }));
         else if (e.type === "tool_result") patch((a) => {
           const t = [...a.trace];
           for (let i = t.length - 1; i >= 0; i--) {
@@ -135,8 +136,7 @@ export default function App() {
         else if (e.type === "action_proposal") patch((a) => ({ ...a, action: e.action, actionState: { status: "pending" } }));
         else if (e.type === "error") patch((a) => ({ ...a, text: a.text + `\n\n⚠️ ${e.message}` }));
         else if (e.type === "done") {
-          const total = since();
-          patch((a) => ({ ...a, streaming: false, usage: e.usage, perf: { ...a.perf, total } }));
+          patch((a) => ({ ...a, streaming: false, usage: e.usage, perf: { ...a.perf, total: at } }));
         }
       }, controller.signal);
       flushNow();
@@ -164,7 +164,7 @@ export default function App() {
           <span className="logo" aria-hidden="true">◆</span>
           <div>
             <div className="title">Beacon</div>
-            <div className="subtitle">Secure agentic workspace · a North homage</div>
+            <div className="subtitle">Agentic workspace demo · a North homage</div>
           </div>
         </div>
         <div className="modes">
@@ -184,7 +184,7 @@ export default function App() {
             );
           })}
           <span className={`mode ${mode === "cohere" ? "live" : ""}`} title={model ?? ""}>
-            {mode === "cohere" ? `● live · ${model}` : mode === "mock" ? "● mock (add Cohere key)" : `● ${mode}`}
+            {mode === "cohere" ? `● live · ${model}` : mode === "mock" ? "● mock mode · no model" : `● ${mode}`}
           </span>
         </div>
       </header>
@@ -193,7 +193,7 @@ export default function App() {
         {messages.length === 0 ? (
           <div className="empty">
             <h1>Ask across your <span>connected</span> workplace.</h1>
-            <p>Every answer is grounded in real sources, with citations you can verify — and actions you approve.</p>
+            <p>Answers come from sample workplace documents, with citations you can verify — and actions you approve.</p>
             <div className="suggest">
               {SUGGESTIONS.map((s) => (
                 <button key={s} onClick={() => send(s)}>{s}</button>
@@ -340,7 +340,7 @@ function segmentsFor(msg: ChatMessage): FeedbackSegment[] {
   const segs: FeedbackSegment[] = [];
   msg.trace.forEach((s, i) => {
     if (s.kind === "plan") segs.push({ id: `plan-${i}`, type: "plan", text: `Plan: consult ${s.labels.join(", ")}` });
-    else if (s.kind === "tool") segs.push({ id: `tool-${i}`, type: "tool_call", text: `search · ${s.label}${s.count !== undefined ? ` → ${s.count} sources` : ""}` });
+    else if (s.kind === "tool") segs.push({ id: `tool-${i}`, type: "tool_call", text: `search · ${s.label}${s.count !== undefined ? ` → ${s.count} source${s.count === 1 ? "" : "s"}` : ""}` });
   });
   msg.text.split(/(?<=\.)\s+/).map((s) => s.trim()).filter((s) => s.length > 1).forEach((s, i) =>
     segs.push({ id: `ans-${i}`, type: "answer_sentence", text: s }));
@@ -407,7 +407,7 @@ function FeedbackPanel({ msg, mode }: { msg: ChatMessage; mode: string }) {
             {header}
             <div className={`fbrow ${ratings[s.id] ? `is-${ratings[s.id]}` : ""}`}>
               <span className="fbtext"><Bold text={s.text} /></span>
-              <span className="fbbtns" role="radiogroup" aria-label={`Rate: ${s.text.slice(0, 50)}`}>
+              <span className="fbbtns" role="group" aria-label={`Rate: ${s.text.slice(0, 50)}`}>
                 {RATING_META.map((r) => (
                   <button
                     key={r.key}
@@ -475,10 +475,7 @@ function Trace({ msg }: { msg: ChatMessage }) {
  * spans, wraps cited text in a <mark> with a numbered superscript, and renders
  * **bold** inside every segment — cited or not. A deliberate hand-built primitive
  * (the JD calls out that popular libraries sometimes can't be used).
- *
- * Span hygiene (the TIC-4821 bug class): offsets from the model can drift from the
- * rendered string, so every span is clamped to the text, snapped outward to word
- * boundaries (a citation must never slice a word in half), and overlaps are dropped.
+ * Offsets are sanitised first by cleanSpans (citations.ts, the TIC-4821 bug class).
  */
 function renderInline(
   text: string,
@@ -490,18 +487,9 @@ function renderInline(
   if (!text) return null;
   const idxOf = (id: string) => sources.findIndex((s) => s.id === id);
 
-  const snapStart = (i: number) => { let j = Math.max(0, Math.min(i, text.length)); while (j > 0 && !/\s/.test(text[j - 1])) j--; return j; };
-  const snapEnd = (i: number) => { let j = Math.max(0, Math.min(i, text.length)); while (j < text.length && !/\s/.test(text[j])) j++; return j; };
-
-  const cits = citations
-    .map((c) => ({ ...c, start: snapStart(c.start), end: snapEnd(c.end) }))
-    .filter((c) => c.end > c.start)
-    .sort((a, b) => a.start - b.start);
-
   const out: React.ReactNode[] = [];
   let cursor = 0;
-  cits.forEach((c, k) => {
-    if (c.start < cursor) return; // drop overlapping span rather than double-render
+  cleanSpans(text, citations).forEach((c, k) => {
     if (c.start > cursor) out.push(<Bold key={`t${k}`} text={text.slice(cursor, c.start)} />);
     const nums = c.doc_ids.map(idxOf).filter((n) => n >= 0).map((n) => n + 1);
     const active = focusDoc !== null && c.doc_ids.includes(focusDoc);

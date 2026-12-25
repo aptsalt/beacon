@@ -1,5 +1,9 @@
 # Build Evidence — Beacon (Cohere North homage)
 
+> Historical snapshot of the first build session (June 2026), kept as written. Several
+> lines are out of date: the project now has automated tests and CI, is deployed, and
+> the bundle size has changed. See the [README](README.md) for the current state.
+
 | Meta | |
 |---|---|
 | Date | 2026-06-10 → 2026-06-11 (two sessions, ~one evening total) |

@@ -78,7 +78,7 @@ def action(req: ActionDecision):
     if req.decision == "allow":
         return {"ok": True, "status": "executed",
                 "result": "Draft created in your Outbox. (Mock executor — nothing was sent. "
-                          "In production this calls the connector's write API behind the same permission layer.)"}
+                          "A real deployment would call the connector's write API here.)"}
     note = f" Reason given: “{req.reason}” (not stored)." if req.reason else ""
     return {"ok": True, "status": "declined", "result": f"Action cancelled — no side effects.{note}"}
 

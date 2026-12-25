@@ -14,6 +14,7 @@ export async function decideAction(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action_id, decision, reason }),
   });
+  if (!r.ok) throw new Error(`Action failed (HTTP ${r.status})`);
   return r.json();
 }
 
@@ -29,11 +30,13 @@ export async function sendFeedback(payload: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+  if (!r.ok) throw new Error(`Feedback failed (HTTP ${r.status})`);
   return r.json();
 }
 
 export async function getHealth(): Promise<{ mode: string; chat_model: string | null }> {
   const r = await fetch(`${BASE}/api/health`);
+  if (!r.ok) throw new Error(`Health check failed (HTTP ${r.status})`);
   return r.json();
 }
 
@@ -54,6 +57,7 @@ export async function streamChat(
     body: JSON.stringify({ message, connectors }),
     signal,
   });
+  if (!res.ok) throw new Error(`Request failed (HTTP ${res.status})`);
   if (!res.body) throw new Error("No response stream");
 
   const reader = res.body.getReader();
