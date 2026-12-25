@@ -41,6 +41,8 @@ backend/   FastAPI           main.py    routes: health, connectors, chat, action
 api/index.py                 Vercel entry point that serves the same FastAPI app
 ```
 
+Two-minute tour, with design trade-offs and what is not built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Run it (no API key needed)
 
 Needs Python 3.12 and Node 22.18+ (CI uses Node 26).
