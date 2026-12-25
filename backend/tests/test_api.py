@@ -75,6 +75,23 @@ def test_question_outside_the_sources_is_not_answered(mock_mode):
     assert not [e for e in out if e["type"] == "citations"]
 
 
+@pytest.mark.parametrize(("question", "doc_id"), [
+    ("When do new engineers ship their first change?", "wiki-onboard"),
+    ("When is rollback used?", "wiki-deploy"),
+])
+def test_wrong_plan_widens_before_saying_nothing_was_found(mock_mode, question, doc_id):
+    out = events(client.post("/api/chat", json={"message": question}))
+    assert next(e for e in out if e["type"] == "plan")["connectors"] == ["calendar"]
+    assert next(e for e in out if e["type"] == "citations")["items"][0]["doc_ids"] == [doc_id]
+
+
+def test_widening_never_leaves_the_allowed_scope(mock_mode):
+    out = events(client.post("/api/chat", json={
+        "message": "When is rollback used?", "connectors": ["calendar", "tickets"]}))
+    assert [e["connector"] for e in out if e["type"] == "tool_call"] == ["calendar", "tickets"]
+    assert next(e for e in out if e["type"] == "answer_start")["sources"] == []
+
+
 def test_action_is_only_proposed_and_can_be_denied(mock_mode):
     out = events(client.post("/api/chat", json={"message": "Draft an email about vacation"}))
     action = next(e["action"] for e in out if e["type"] == "action_proposal")

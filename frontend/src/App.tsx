@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { decideAction, getHealth, sendFeedback, streamChat } from "./api";
 import type { ChatMessage, SourceDoc, Citation, Rating, FeedbackSegment } from "./types";
 import { cleanSpans } from "./citations";
+import { undecided, withRunError } from "./failures";
 import "./index.css";
 
 const CONNECTOR_META: Record<string, { label: string; dot: string }> = {
@@ -145,7 +146,7 @@ export default function App() {
       const aborted = (err as Error).name === "AbortError";
       patch((a) => ({
         ...a,
-        text: aborted ? a.text : (a.text || `⚠️ ${(err as Error).message}`),
+        text: aborted ? a.text : withRunError(a.text, (err as Error).message),
         streaming: false,
         stopped: aborted,
         perf: { ...a.perf, total: since() },
@@ -221,7 +222,6 @@ export default function App() {
           placeholder="Ask your connected workspace…  ( / )"
           aria-label="Ask your connected workspace"
           maxLength={2000}
-          disabled={busy}
         />
         {busy ? (
           <button className="stop" onClick={stop} aria-label="Stop generating">⏹ Stop</button>
@@ -290,7 +290,7 @@ function ActionCard({ msg, onPatch }: {
       const res = await decideAction(action.id, decision, decision === "deny" ? reason.trim() || undefined : undefined);
       onPatch((a) => ({ ...a, actionState: { status: res.status, result: res.result } }));
     } catch (e) {
-      onPatch((a) => ({ ...a, actionState: { status: "declined", result: `⚠️ ${(e as Error).message}` } }));
+      onPatch((a) => ({ ...a, actionState: undecided((e as Error).message) }));
     } finally {
       setWaiting(false);
     }
@@ -324,9 +324,8 @@ function ActionCard({ msg, onPatch }: {
             <button className="deny" disabled={waiting} onClick={() => setDenying(true)}>Deny…</button>
           </div>
         )
-      ) : (
-        <p className="aresult">{state.result}</p>
-      )}
+      ) : null}
+      {state.result && <p className="aresult" role="status">{state.result}</p>}
     </div>
   );
 }

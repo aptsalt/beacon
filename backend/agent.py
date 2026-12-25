@@ -192,22 +192,26 @@ def run(query: str, allowed: list[str] | None = None) -> Iterator[dict]:
     the UI). The plan is filtered to that set — mirroring TIC-5110's requirement that
     unauthorized sources are excluded BEFORE retrieval, never after."""
     yield {"type": "status", "text": "Planning which sources to consult…"}
-    connectors = _plan(query)
-    if allowed is not None:  # None = no restriction; an empty or unknown scope means no sources
-        scope = [c for c in dict.fromkeys(allowed) if c in CONNECTORS]
-        connectors = [c for c in connectors if c in scope] or scope
+    # None = no restriction; an empty or unknown scope means no sources
+    scope = list(CONNECTORS) if allowed is None else [c for c in dict.fromkeys(allowed) if c in CONNECTORS]
+    connectors = [c for c in _plan(query) if c in scope] or scope
     yield {"type": "plan", "connectors": connectors,
            "labels": [CONNECTORS[c]["label"] for c in connectors]}
 
     seen: dict[str, Doc] = {}
-    for c in connectors:
-        yield {"type": "tool_call", "name": f"search_{c}", "connector": c,
-               "label": CONNECTORS[c]["label"], "query": query}
-        docs = retrieve(query, connector=c)
-        yield {"type": "tool_result", "connector": c, "count": len(docs),
-               "docs": [{"id": d["id"], "title": d["title"], "url": d["url"], "connector": d["connector"]} for d in docs]}
-        for d in docs:
-            seen[d["id"]] = d
+    # The plan is a guess ("when" suggests the calendar). If it finds nothing, search the
+    # other allowed sources before telling the user that nothing covers the question.
+    for batch in (connectors, [c for c in scope if c not in connectors]):
+        if seen:
+            break
+        for c in batch:
+            yield {"type": "tool_call", "name": f"search_{c}", "connector": c,
+                   "label": CONNECTORS[c]["label"], "query": query}
+            docs = retrieve(query, connector=c)
+            yield {"type": "tool_result", "connector": c, "count": len(docs),
+                   "docs": [{"id": d["id"], "title": d["title"], "url": d["url"], "connector": d["connector"]} for d in docs]}
+            for d in docs:
+                seen[d["id"]] = d
 
     ranked = list(seen.values())
     yield {"type": "answer_start", "sources": [
