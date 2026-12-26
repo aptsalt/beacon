@@ -32,7 +32,7 @@ answers that quote the best-matching document word for word, no model call).
 ## Architecture
 
 ```
-frontend/  React 19 + Vite   POST /api/chat, reads the SSE stream by hand
+frontend/  React 19 + Vite   POST /api/chat, reads the SSE stream from scratch
     |
 backend/   FastAPI           main.py    routes: health, connectors, chat, action, feedback
                              agent.py   plan -> scoped retrieval -> cited answer -> action proposal
@@ -75,7 +75,7 @@ cd frontend && npm ci && npm run lint && npm test && npm run build   # build als
 ## The engineering story
 
 - **Citation spans are untrusted input.** Model offsets drift from rendered text
-  (markdown stripped, bold rendered). The hand-built renderer clamps every span,
+  (markdown stripped, bold rendered). The from-scratch renderer clamps every span,
   snaps to word boundaries, and drops overlaps — a citation must never slice a word
   ([`citations.ts`](frontend/src/citations.ts), [tests](frontend/tests/citations.test.ts)).
 - **No match, no answer.** In mock mode a question that shares no content word with any source
@@ -90,7 +90,7 @@ cd frontend && npm ci && npm run lint && npm test && npm run build   # build als
 - **Cost is part of the interface.** Every run renders its own latency trace and
   estimated token spend (about 4 characters per token at Command A list rates; in mock mode
   it is what the run would have cost).
-- **Hand-built primitives:** SSE reader over `fetch`, citation renderer,
+- **Primitives built from scratch:** SSE reader over `fetch`, citation renderer,
   mini-markdown, all dependency-free — because in this product category, sometimes
   you can't use the popular library.
 
